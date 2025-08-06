@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Foto com Geolocalização</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        #map {
+            height: 300px;
+            width: 100%;
+            border-radius: 0.5rem;
+        }
+        #videoElement, #canvas {
+            width: 100%;
+            height: auto;
+            border-radius: 0.5rem;
+            object-fit: cover;
+        }
+        .floating-btn {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            z-index: 50;
+        }
+        @media (max-width: 768px) {
+            .floating-btn {
+                bottom: 1rem;
+                right: 1rem;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-indigo-700 mb-2">
+                <i class="fas fa-camera-retro mr-2"></i> Foto com Localização
+            </h1>
+            <p class="text-gray-600">Tire uma foto e veja sua localização exata no mapa</p>
+        </header>
+
+        <div class="bg-white rounded-xl shadow-lg p-6 mb-8">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div>
+                    <h2 class="text-xl font-semibold mb-4 text-gray-800">
+                        <i class="fas fa-camera mr-2 text-indigo-600"></i> Câmera
+                    </h2>
+                    <div class="relative bg-gray-200 rounded-lg overflow-hidden">
+                        <video id="videoElement" autoplay playsinline></video>
+                        <canvas id="canvas" class="hidden"></canvas>
+                        <div id="photoOverlay" class="hidden absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center">
+                            <p class="text-white text-xl font-bold">Foto capturada!</p>
+                        </div>
+                    </div>
+                    <div class="mt-4 flex justify-center space-x-4">
+                        <button id="captureBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-full font-medium transition duration-300 flex items-center">
+                            <i class="fas fa-camera mr-2"></i> Capturar Foto
+                        </button>
+                        <button id="retakeBtn" class="hidden bg-gray-600 hover:bg-gray-700 text-white px-6 py-2 rounded-full font-medium transition duration-300 flex items-center">
+                            <i class="fas fa-redo mr-2"></i> Tirar Novamente
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <h2 class="text-xl font-semibold mb-4 text-gray-800">
+                        <i class="fas fa-map-marked-alt mr-2 text-indigo-600"></i> Localização
+                    </h2>
+                    <div id="map" class="bg-gray-200 flex items-center justify-center">
+                        <p id="mapPlaceholder" class="text-gray-500 text-center p-4">
+                            Sua localização será exibida aqui após a captura da foto
+                        </p>
+                    </div>
+                    <div id="locationInfo" class="mt-4 hidden">
+                        <div class="bg-indigo-50 p-4 rounded-lg">
+                            <h3 class="font-semibold text-indigo-800 mb-2">
+                                <i class="fas fa-info-circle mr-2"></i> Dados de Localização
+                            </h3>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                <div>
+                                    <p class="text-sm text-gray-600">Latitude:</p>
+                                    <p id="latitude" class="font-medium">-23.5505</p>
+                                </div>
+                                <div>
+                                    <p class="text-sm text-gray-600">Longitude:</p>
+                                    <p id="longitude" class="font-medium">-46.6333</p>
+                                </div>
+                                <div>
+                                    <p class="text-sm text-gray-600">Precisão:</p>
+                                    <p id="accuracy" class="font-medium">10 metros</p>
+                                </div>
+                                <div>
+                                    <p class="text-sm text-gray-600">Altitude:</p>
+                                    <p id="altitude" class="font-medium">--</p>
+                                </div>
+                            </div>
+                            <div class="mt-2">
+                                <p class="text-sm text-gray-600">Endereço aproximado:</p>
+                                <p id="address" class="font-medium text-indigo-700">Carregando...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="resultCard" class="bg-white rounded-xl shadow-lg p-6 mb-8 hidden">
+            <h2 class="text-xl font-semibold mb-4 text-gray-800">
+                <i class="fas fa-check-circle mr-2 text-green-600"></i> Foto com Localização
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <img id="resultPhoto" src="" alt="Foto capturada" class="w-full h-auto rounded-lg">
+                </div>
+                <div>
+                    <div id="resultMap" class="h-full w-full bg-gray-200 rounded-lg flex items-center justify-center">
+                        <p class="text-gray-500">Mapa da localização</p>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-4 flex justify-end">
+                <button id="downloadBtn" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-full font-medium transition duration-300 flex items-center">
+                    <i class="fas fa-download mr-2"></i> Baixar Dados
+                </button>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-lg p-6 text-center">
+            <h3 class="text-lg font-semibold text-gray-800 mb-2">
+                <i class="fas fa-shield-alt mr-2 text-indigo-600"></i> Privacidade
+            </h3>
+            <p class="text-gray-600 text-sm">
+                Esta aplicação requer acesso à sua câmera e localização. 
+                Seus dados não são armazenados em nossos servidores e permanecem apenas no seu dispositivo.
+            </p>
+        </div>
+    </div>
+
+    <div class="floating-btn">
+        <button id="helpBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white w-12 h-12 rounded-full flex items-center justify-center shadow-lg transition duration-300">
+            <i class="fas fa-question text-xl"></i>
+        </button>
+    </div>
+
+    <div id="helpModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 max-w-md mx-4">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-semibold text-indigo-700">
+                    <i class="fas fa-question-circle mr-2"></i> Ajuda
+                </h3>
+                <button id="closeHelpModal" class="text-gray-500 hover:text-gray-700">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="space-y-3">
+                <div>
+                    <h4 class="font-medium text-gray-800">Como usar:</h4>
+                    <ol class="list-decimal list-inside text-sm text-gray-600 pl-2 mt-1 space-y-1">
+                        <li>Permita o acesso à câmera quando solicitado</li>
+                        <li>Permita o acesso à localização quando solicitado</li>
+                        <li>Clique em "Capturar Foto" para tirar uma foto</li>
+                        <li>Sua localização será exibida automaticamente</li>
+                    </ol>
+                </div>
+                <div>
+                    <h4 class="font-medium text-gray-800">Observações:</h4>
+                    <ul class="list-disc list-inside text-sm text-gray-600 pl-2 mt-1 space-y-1">
+                        <li>A precisão da localização depende do seu dispositivo</li>
+                        <li>Funciona melhor em dispositivos com GPS</li>
+                        <li>Pode não funcionar em navegadores sem HTTPS</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Elements
+        const videoElement = document.getElementById('videoElement');
+        const canvas = document.getElementById('canvas');
+        const captureBtn = document.getElementById('captureBtn');
+        const retakeBtn = document.getElementById('retakeBtn');
+        const photoOverlay = document.getElementById('photoOverlay');
+        const mapPlaceholder = document.getElementById('mapPlaceholder');
+        const locationInfo = document.getElementById('locationInfo');
+        const resultCard = document.getElementById('resultCard');
+        const resultPhoto = document.getElementById('resultPhoto');
+        const resultMap = document.getElementById('resultMap');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const helpBtn = document.getElementById('helpBtn');
+        const helpModal = document.getElementById('helpModal');
+        const closeHelpModal = document.getElementById('closeHelpModal');
+
+        // Location data
+        let currentLocation = null;
+        let currentPhoto = null;
+        let map = null;
+        let resultMapInstance = null;
+        let marker = null;
+        let resultMarker = null;
+
+        // Check for camera support
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            alert('Seu navegador não suporta acesso à câmera ou a câmera não está disponível.');
+        } else {
+            // Start camera
+            navigator.mediaDevices.getUserMedia({ video: true })
+                .then(stream => {
+                    videoElement.srcObject = stream;
+                })
+                .catch(err => {
+                    console.error("Erro ao acessar a câmera: ", err);
+                    alert('Não foi possível acessar a câmera. Por favor, verifique as permissões.');
+                });
+        }
+
+        // Capture photo
+        captureBtn.addEventListener('click', () => {
+            // Get photo
+            const context = canvas.getContext('2d');
+            canvas.width = videoElement.videoWidth;
+            canvas.height = videoElement.videoHeight;
+            context.drawImage(videoElement, 0, 0, canvas.width, canvas.height);
+            
+            // Show photo and hide video
+            videoElement.classList.add('hidden');
+            canvas.classList.remove('hidden');
+            photoOverlay.classList.remove('hidden');
+            
+            // Toggle buttons
+            captureBtn.classList.add('hidden');
+            retakeBtn.classList.remove('hidden');
+            
+            // Store photo as data URL
+            currentPhoto = canvas.toDataURL('image/png');
+            
+            // Get location
+            getLocation();
+        });
+
+        // Retake photo
+        retakeBtn.addEventListener('click', () => {
+            // Show video and hide photo
+            videoElement.classList.remove('hidden');
+            canvas.classList.add('hidden');
+            photoOverlay.classList.add('hidden');
+            
+            // Toggle buttons
+            captureBtn.classList.remove('hidden');
+            retakeBtn.classList.add('hidden');
+            
+            // Reset location display
+            locationInfo.classList.add('hidden');
+            mapPlaceholder.classList.remove('hidden');
+            
+            // Clear previous location data
+            currentLocation = null;
+        });
+
+        // Get user location
+        function getLocation() {
+            if (!navigator.geolocation) {
+                alert('Geolocalização não é suportada pelo seu navegador.');
+                return;
+            }
+
+            mapPlaceholder.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Obtendo localização...';
+            
+            const options = {
+                enableHighAccuracy: true,
+                timeout: 10000,
+                maximumAge: 0
+            };
+
+            navigator.geolocation.getCurrentPosition(
+                position => {
+                    currentLocation = position;
+                    displayLocation(position);
+                    showResult();
+                },
+                error => {
+                    console.error("Erro ao obter localização: ", error);
+                    mapPlaceholder.innerHTML = 'Não foi possível obter a localização. Erro: ' + error.message;
+                },
+                options
+            );
+        }
+
+        // Display location on map
+        function displayLocation(position) {
+            const latitude = position.coords.latitude;
+            const longitude = position.coords.longitude;
+            const accuracy = position.coords.accuracy;
+            
+            // Update location info
+            document.getElementById('latitude').textContent = latitude.toFixed(6);
+            document.getElementById('longitude').textContent = longitude.toFixed(6);
+            document.getElementById('accuracy').textContent = `${Math.round(accuracy)} metros`;
+            
+            if (position.coords.altitude) {
+                document.getElementById('altitude').textContent = `${Math.round(position.coords.altitude)} metros`;
+            }
+            
+            // Load Google Maps if not already loaded
+            if (!window.google) {
+                const script = document.createElement('script');
+                script.src = `https://maps.googleapis.com/maps/api/js?key=AIzaSyD9RxqZ5PwYQ2QkD8k6kS0v6QwQkD8k6kS&callback=initMap`;
+                script.async = true;
+                script.defer = true;
+                document.head.appendChild(script);
+                window.initMap = initMap;
+            } else {
+                initMap();
+            }
+            
+            // Get address from coordinates
+            getAddress(latitude, longitude);
+            
+            // Show location info
+            locationInfo.classList.remove('hidden');
+            mapPlaceholder.classList.add('hidden');
+        }
+
+        // Initialize map
+        function initMap() {
+            if (!currentLocation) return;
+            
+            const latitude = currentLocation.coords.latitude;
+            const longitude = currentLocation.coords.longitude;
+            
+            // Create map
+            map = new google.maps.Map(document.getElementById('map'), {
+                center: { lat: latitude, lng: longitude },
+                zoom: 15,
+                mapTypeControl: false,
+                streetViewControl: false,
+                fullscreenControl: false
+            });
+            
+            // Add marker
+            marker = new google.maps.Marker({
+                position: { lat: latitude, lng: longitude },
+                map: map,
+                title: "Sua localização",
+                animation: google.maps.Animation.DROP
+            });
+            
+            // Add circle for accuracy
+            new google.maps.Circle({
+                strokeColor: "#4285F4",
+                strokeOpacity: 0.8,
+                strokeWeight: 2,
+                fillColor: "#4285F4",
+                fillOpacity: 0.35,
+                map: map,
+                center: { lat: latitude, lng: longitude },
+                radius: currentLocation.coords.accuracy
+            });
+        }
+
+        // Get address from coordinates
+        function getAddress(latitude, longitude) {
+            const geocoder = new google.maps.Geocoder();
+            const latlng = { lat: latitude, lng: longitude };
+            
+            geocoder.geocode({ location: latlng }, (results, status) => {
+                if (status === "OK" && results[0]) {
+                    document.getElementById('address').textContent = results[0].formatted_address;
+                } else {
+                    document.getElementById('address').textContent = "Endereço não disponível";
+                }
+            });
+        }
+
+        // Show result card
+        function showResult() {
+            if (!currentPhoto || !currentLocation) return;
+            
+            resultPhoto.src = currentPhoto;
+            resultCard.classList.remove('hidden');
+            
+            // Initialize result map if not already done
+            if (!resultMapInstance) {
+                const latitude = currentLocation.coords.latitude;
+                const longitude = currentLocation.coords.longitude;
+                
+                resultMapInstance = new google.maps.Map(resultMap, {
+                    center: { lat: latitude, lng: longitude },
+                    zoom: 15,
+                    mapTypeControl: false,
+                    streetViewControl: false,
+                    fullscreenControl: false
+                });
+                
+                resultMarker = new google.maps.Marker({
+                    position: { lat: latitude, lng: longitude },
+                    map: resultMapInstance,
+                    title: "Sua localização"
+                });
+            }
+        }
+
+        // Download data
+        downloadBtn.addEventListener('click', () => {
+            if (!currentPhoto || !currentLocation) return;
+            
+            // Create a canvas with photo and location data
+            const downloadCanvas = document.createElement('canvas');
+            downloadCanvas.width = 800;
+            downloadCanvas.height = 600;
+            const ctx = downloadCanvas.getContext('2d');
+            
+            // Draw photo (scaled down)
+            const img = new Image();
+            img.src = currentPhoto;
+            img.onload = function() {
+                // Draw photo
+                ctx.drawImage(img, 0, 0, 400, 300);
+                
+                // Draw location data
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(400, 0, 400, 600);
+                
+                ctx.fillStyle = '#000000';
+                ctx.font = '20px Arial';
+                ctx.fillText('Dados de Localização', 420, 40);
+                
+                ctx.font = '16px Arial';
+                ctx.fillText(`Latitude: ${currentLocation.coords.latitude.toFixed(6)}`, 420, 80);
+                ctx.fillText(`Longitude: ${currentLocation.coords.longitude.toFixed(6)}`, 420, 110);
+                ctx.fillText(`Precisão: ${Math.round(currentLocation.coords.accuracy)} metros`, 420, 140);
+                
+                if (currentLocation.coords.altitude) {
+                    ctx.fillText(`Altitude: ${Math.round(currentLocation.coords.altitude)} metros`, 420, 170);
+                }
+                
+                const address = document.getElementById('address').textContent;
+                ctx.fillText('Endereço aproximado:', 420, 200);
+                ctx.fillText(address, 420, 230, 360); // Wrap text
+                
+                // Draw timestamp
+                const now = new Date();
+                ctx.fillText(`Capturado em: ${now.toLocaleString()}`, 420, 280);
+                
+                // Convert canvas to image and download
+                const dataURL = downloadCanvas.toDataURL('image/png');
+                const link = document.createElement('a');
+                link.download = `foto-localizacao-${now.getTime()}.png`;
+                link.href = dataURL;
+                link.click();
+            };
+        });
+
+        // Help modal
+        helpBtn.addEventListener('click', () => {
+            helpModal.classList.remove('hidden');
+        });
+
+        closeHelpModal.addEventListener('click', () => {
+            helpModal.classList.add('hidden');
+        });
+
+        // Close modal when clicking outside
+        helpModal.addEventListener('click', (e) => {
+            if (e.target === helpModal) {
+                helpModal.classList.add('hidden');
+            }
+        });
+    </script>
+</body>
+</html>
